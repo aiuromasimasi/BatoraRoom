@@ -4,6 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>アイラの4コマ劇場 ✦</title>
+<meta name="description" content="音声ルームのおしゃべりから、アイラが描いた4コマ漫画。ぜんぶ落ちつき ✨">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="アイラの4コマ劇場">
+<meta property="og:title" content="アイラの4コマ劇場 ✦">
+<meta property="og:description" content="音声ルームのおしゃべりから、アイラが描いた4コマ漫画。ぜんぶ落ちつき ✨">
+<meta property="og:url" content="https://aiuromasimasi.github.io/BatoraRoom/4koma.html">
+<meta property="og:image" content="https://aiuromasimasi.github.io/BatoraRoom/4koma/s/theater.jpg">   <!-- 公開時に build_4koma_share.py が作る -->
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -44,6 +54,13 @@
   .chip{font-size:.7rem;background:var(--cream);border:1.5px solid var(--ink);border-radius:999px;padding:1px 9px;font-weight:700}
   .chip.p{background:#ffe3f1}
   #empty{text-align:center;color:var(--muted);padding:70px 20px}
+  /* 検索 */
+  .search{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .search[hidden]{display:none}
+  .search input,.search select{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:999px;padding:8px 16px;min-width:0;max-width:100%}   /* 16px未満だとiPhoneで入力時に拡大される */
+  .search input{flex:1 1 260px}
+  .search select{flex:0 1 auto}
+  .search input:focus-visible,.search select:focus-visible{outline:3px solid var(--pink);outline-offset:1px}
   /* 拡大表示 */
   dialog{border:none;padding:0;background:transparent;max-width:min(96vw,980px);width:100%}
   dialog::backdrop{background:rgba(30,16,50,.72)}
@@ -76,7 +93,14 @@
   <p>音声ルームのおしゃべりから、アイラが描いた4コマ漫画。ぜんぶ落ちつき ✨</p>
   <span class="count" id="count">読み込み中…</span>
 </header>
-<main id="main"><div id="empty">読み込み中…</div></main>
+<main>
+  <div class="search" id="search" role="search" hidden>
+    <input type="search" id="q" placeholder="タイトル・セリフ・登場人物でさがす" aria-label="4コマを検索" autocomplete="off">
+    <select id="style" aria-label="画風で絞り込む"></select>
+    <button class="btn" id="clear" type="button" hidden>条件をクリア</button>
+  </div>
+  <div id="list"><div id="empty">読み込み中…</div></div>
+</main>
 <div style="text-align:center"><a class="backlink" href="index.html">← トップへ戻る</a></div>
 
 <dialog id="dlg" aria-label="4コマ漫画の拡大表示">
@@ -99,19 +123,43 @@
 </dialog>
 
 <script>
-let comics=[], cur=-1;
+let comics=[], view=[], cur=-1;   // view=検索で絞り込んだ一覧。cur は view の中の位置
 const esc=s=>(s==null?"":String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fmtDate(ts){
   if(!ts) return "";
   const d=new Date(ts), p=x=>String(x).padStart(2,"0");
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}（${"日月火水木金土"[d.getDay()]}）`;
 }
+// ひらがな/カタカナ、全角/半角、大文字/小文字の違いを気にせず探せるようにそろえる
+const norm=s=>String(s==null?"":s).normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0x60));
+function searchText(c){
+  return norm([c.title,c.style,c.punch,c.ochi,...(c.panels||[]).flatMap(p=>[p.title,...(p.lines||[]).flatMap(l=>[l.who,l.text])])].join("\n"));
+}
+const qEl=document.getElementById("q"), styleEl=document.getElementById("style"), clearEl=document.getElementById("clear");
+function applyFilter(){
+  const words=norm(qEl.value).split(/\s+/).filter(Boolean), style=styleEl.value;   // 空白区切りは「すべて含む」
+  view=comics.filter(c=>(!style||c.style===style)&&words.every(w=>c._text.includes(w)));
+  clearEl.hidden=!qEl.value&&!style;
+  render();
+}
+function setupSearch(){
+  const n=new Map(); comics.forEach(c=>{ c._text=searchText(c); if(c.style) n.set(c.style,(n.get(c.style)||0)+1); });
+  styleEl.innerHTML='<option value="">すべての画風</option>'+[...n].sort((a,b)=>b[1]-a[1]).map(([s,k])=>`<option value="${esc(s)}">${esc(s)}（${k}）</option>`).join("");
+  const p=new URLSearchParams(location.search);
+  qEl.value=p.get("q")||""; styleEl.value=n.has(p.get("style"))?p.get("style"):"";
+  document.getElementById("search").hidden=!comics.length;
+}
+function onSearch(){ setUrl({q:qEl.value.trim(), style:styleEl.value}); applyFilter(); }
+qEl.addEventListener("input",onSearch); styleEl.addEventListener("change",onSearch);
+function clearSearch(){ qEl.value=""; styleEl.value=""; onSearch(); }
+clearEl.onclick=()=>{ clearSearch(); qEl.focus(); };
 function render(){
-  const main=document.getElementById("main");
-  document.getElementById("count").textContent=`${comics.length}本`;
+  const main=document.getElementById("list");
+  document.getElementById("count").textContent=view.length===comics.length?`${comics.length}本`:`${comics.length}本中 ${view.length}本`;
   if(!comics.length){ main.innerHTML='<div id="empty">まだ4コマがありません</div>'; return; }
+  if(!view.length){ main.innerHTML='<div id="empty">条件に合う4コマが見つかりませんでした</div>'; return; }
   let html="", last=null;
-  comics.forEach((c,i)=>{
+  view.forEach((c,i)=>{
     const day=fmtDate(c.ts);
     if(day!==last){ if(last!==null) html+="</div>"; html+=`<div class="day">${esc(day||"日付なし")}</div><div class="grid">`; last=day; }
     html+=`<button class="card" data-i="${i}" aria-label="${esc(c.title||"無題")}を拡大">
@@ -124,7 +172,7 @@ function render(){
   main.querySelectorAll(".card").forEach(el=>el.addEventListener("click",()=>open(+el.dataset.i)));
 }
 function open(i){
-  const c=comics[i]; if(!c) return; cur=i;
+  const c=view[i]; if(!c) return; cur=i;
   const im=document.getElementById("vImg"); im.classList.remove("tall");
   im.onload=()=>{ im.classList.toggle("tall", im.naturalHeight>im.naturalWidth*1.5); };
   im.src=c.file;
@@ -135,7 +183,7 @@ function open(i){
   const o=document.getElementById("vOchi"); o.style.display=c.ochi?"":"none"; o.textContent=c.ochi?`💡 ${c.ochi}`:"";
   document.getElementById("vScript").innerHTML=(c.panels||[]).map((p,k)=>`<div class="panel"><b>${k+1}. ${esc(p.title||"")}</b><br>${(p.lines||[]).map(l=>`${esc(l.who)}「${esc(l.text)}」`).join("<br>")}</div>`).join("")||"（なし）";
   document.getElementById("vPrev").disabled=i<=0;
-  document.getElementById("vNext").disabled=i>=comics.length-1;
+  document.getElementById("vNext").disabled=i>=view.length-1;
   const d=document.getElementById("dlg"); if(!d.open) d.showModal();
   d.scrollTop=0; document.getElementById("vClose").focus({preventScroll:true});   // ボタンへのフォーカスで下までスクロールされないように
   // 開いている漫画をURLに反映（?id=…）。そのURLを送れば、相手もこの漫画が開いた状態で見られる
@@ -144,10 +192,11 @@ function open(i){
   document.getElementById("vCopyMsg").textContent="";
 }
 const BASE_TITLE=document.title;
-function setUrlId(id){
+function setUrlId(id){ setUrl({id}); }
+function setUrl(params){   // 空の値はURLから消す
   try{
     const u=new URL(location.href);
-    if(id) u.searchParams.set("id", id); else u.searchParams.delete("id");
+    for(const [k,v] of Object.entries(params)){ if(v) u.searchParams.set(k, v); else u.searchParams.delete(k); }
     history.replaceState(null, "", u.pathname+(u.searchParams.toString()?"?"+u.searchParams.toString():"")+u.hash);
   }catch(e){}
 }
@@ -159,8 +208,9 @@ document.getElementById("vNext").onclick=()=>open(cur+1);
 document.getElementById("dlg").addEventListener("click",e=>{ if(e.target.id==="dlg") closeDlg(); });
 document.getElementById("dlg").addEventListener("close",()=>{ setUrlId(null); document.title=BASE_TITLE; });   // Escキーで閉じたとき用
 document.getElementById("vCopy").onclick=async ()=>{
-  const c=comics[cur]; if(!c) return;
-  const u=new URL(location.href); u.searchParams.set("id", c.id); u.hash="";
+  const c=view[cur]; if(!c) return;
+  // share は公開時に付く、共有プレビュー用ページの場所。無いとき（手元での確認など）は ?id= のURLにする
+  const u=new URL(c.share||"4koma.html", location.href); if(!c.share) u.searchParams.set("id", c.id);
   const url=u.toString(), msg=document.getElementById("vCopyMsg");
   try{ await navigator.clipboard.writeText(url); msg.textContent="コピーしました！"; }
   catch(e){ window.prompt("このURLをコピーしてね", url); }
@@ -169,16 +219,17 @@ document.addEventListener("keydown",e=>{ if(!document.getElementById("dlg").open
 fetch("4koma/comics.json?_="+Date.now())
   .then(r=>{ if(r.status===404) return []; if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
   .then(d=>{
-    comics=Array.isArray(d)?d:[]; render();
+    comics=Array.isArray(d)?d:[]; setupSearch(); applyFilter();
     // ?id=… で開かれたら、その漫画を拡大表示する（一覧の該当カードも見える位置へ）
     const want=new URLSearchParams(location.search).get("id");
     if(want){
-      const i=comics.findIndex(c=>c.id===want);
+      let i=view.findIndex(c=>c.id===want);
+      if(i<0 && comics.some(c=>c.id===want)){ clearSearch(); i=view.findIndex(c=>c.id===want); }   // 検索条件に合わない漫画を直接開いたとき
       if(i>=0){ const card=document.querySelector(`.card[data-i="${i}"]`); if(card) card.scrollIntoView({block:"center"}); open(i); }
       else { setUrlId(null); toast("指定された漫画が見つかりませんでした（取り下げられた可能性があります）"); }
     }
   })
-  .catch(e=>{ document.getElementById("main").innerHTML=`<div id="empty">読み込みに失敗しました: ${esc(e.message)}</div>`; document.getElementById("count").textContent=""; });
+  .catch(e=>{ document.getElementById("list").innerHTML=`<div id="empty">読み込みに失敗しました: ${esc(e.message)}</div>`; document.getElementById("count").textContent=""; });
 </script>
 </body>
 </html>
