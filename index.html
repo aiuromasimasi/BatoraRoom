@@ -778,7 +778,9 @@
         if (scrollCue && !e.target.classList.contains("hero")) scrollCue.classList.add("hide");
       }
     });
-  }, { threshold: 0.18 });
+    // 割合(threshold)で判定すると、「あゆみ」のように画面よりずっと縦長のセクションは
+    // 必要な割合が画面に収まらず、永久に表示されない。上端が画面の下から10%入った時点で表示する
+  }, { threshold: 0, rootMargin: "0px 0px -10% 0px" });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
   // tiny confetti burst on avatar tap
