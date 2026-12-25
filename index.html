@@ -411,8 +411,8 @@
     line-break: strict;
   }
 
-  /* scroll cue: 初回表示時、下にコンテンツがあることを示す誘導矢印。スクロールして
-     最初のrevealセクションが読み込まれたら消える。
+  /* scroll cue: 初回表示時、下にコンテンツがあることを示す誘導矢印。スクロールを
+     始めたら消える。
      position:fixedだと閲覧環境（外部アプリの独自UI等）のビューポート計算次第で
      画面外に隠れることがあるため、通常のドキュメントフロー内（ヒーロー直下）に配置する */
   .scroll-cue-wrap { text-align: center; margin-top: -8px; position: relative; z-index: 2; }
@@ -764,7 +764,6 @@
   });
 
   // reveal on scroll + skill bars
-  const scrollCue = document.getElementById("scrollCueWrap");
   const io = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
       if (e.isIntersecting) {
@@ -773,13 +772,16 @@
           bar.style.width = bar.dataset.w;
         });
         io.unobserve(e.target);
-        // heroは元々show済みで初回observe時に即発火するため対象から除く。それ以外(下のコンテンツ)の
-        // 読み込み(reveal)が始まったら誘導矢印は不要
-        if (scrollCue && !e.target.classList.contains("hero")) scrollCue.classList.add("hide");
       }
     });
-  }, { threshold: 0.18 });
+    // 割合(threshold)で判定すると、「あゆみ」のように画面よりずっと縦長のセクションは
+    // 必要な割合が画面に収まらず、永久に表示されない。上端が画面の下から10%入った時点で表示する
+  }, { threshold: 0, rootMargin: "0px 0px -10% 0px" });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+  // 実際にスクロールが始まったら誘導矢印は不要
+  const scrollCue = document.getElementById("scrollCueWrap");
+  window.addEventListener("scroll", () => scrollCue.classList.add("hide"), { once: true, passive: true });
 
   // tiny confetti burst on avatar tap
   document.querySelector(".avatar").addEventListener("click", function () {
