@@ -1,0 +1,47 @@
+name: サイトを公開
+
+# main に push されるたびに、4コマの共有プレビューを作ってから GitHub Pages に公開する。
+# リポジトリの Settings > Pages > Source が「GitHub Actions」になっている必要がある。
+on:
+  push:
+    branches: [main]
+  pull_request:   # 公開はせず、作れることだけを確かめる
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: フォントと画像ライブラリを入れる
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends fonts-noto-cjk python3-pil
+      - name: 公開用フォルダを作る
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/site" --exclude='.git*' --exclude='.claude'
+          /usr/bin/python3 build_4koma_share.py "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
